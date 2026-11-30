@@ -6,7 +6,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import IntEnum, unique
-from struct import pack
+from struct import Struct
+from typing import ClassVar
 
 
 @dataclass(frozen=True, eq=True, order=True)
@@ -45,6 +46,8 @@ class RelSymbol:
 class RelSectionInfo:
     """Container for a section info table entry"""
 
+    STRUCT: ClassVar[Struct] = Struct(">2I")
+
     offset: int
     length: int
     executable: bool
@@ -53,13 +56,13 @@ class RelSectionInfo:
         """Gets the binary representation of the struct"""
 
         mask = 1 if self.executable else 0
-        return pack(">2I", self.offset | mask, self.length)
+        return self.STRUCT.pack(self.offset | mask, self.length)
 
-    @staticmethod
-    def binary_size(length: int) -> int:
+    @classmethod
+    def binary_size(cls, length: int) -> int:
         """Gets the size of a section info table in bytes"""
 
-        return length * 8
+        return cls.STRUCT.size * length
 
 
 @unique
@@ -159,6 +162,8 @@ class RelType(IntEnum):
 class RelReloc:
     """Container for one relocation"""
 
+    STRUCT: ClassVar[Struct] = Struct(">HBBI")
+
     target_module: RelModuleId
     offset: int
     t: RelType
@@ -170,33 +175,31 @@ class RelReloc:
     def to_binary(self, relative_offset: int) -> bytes:
         """Gets the binary representation of the relocation"""
 
-        return RelReloc.encode_reloc(relative_offset, self.t, self.section, self.addend)
+        return self.encode_reloc(relative_offset, self.t, self.section, self.addend)
 
-    @staticmethod
-    def encode_reloc(relative_offset: int, t: RelType, section: RelSectionId, addend: int):
+    @classmethod
+    def encode_reloc(cls, relative_offset: int, t: RelType, section: RelSectionId, addend: int):
         """Gets the binary representation of a relocation"""
 
         # Rel relocs may use negative addends, but dol relocs can also use addends >0x8000_0000
         addend &= 0xFFFF_FFFF
 
-        return pack(">HBBI", relative_offset, t, int(section), addend)
+        return cls.STRUCT.pack(relative_offset, t, int(section), addend)
 
-    @staticmethod
-    def encode_section(section_id: RelSectionId, relocs: list[RelReloc]) -> bytes:
+    @classmethod
+    def encode_section(cls, section_id: RelSectionId, relocs: list[RelReloc]) -> bytes:
         """Converts a list of relocations in a section to binary"""
 
         dat = bytearray()
-        dat.extend(RelReloc.encode_reloc(0, RelType.RVL_SECT, section_id, 0))
+        dat.extend(cls.encode_reloc(0, RelType.RVL_SECT, section_id, 0))
         offs = 0
         for rel in relocs:
             delta = rel.offset - offs
 
             # Use nops to get delta in range
-            while delta > RelReloc.MAX_DELTA:
-                dat.extend(
-                    RelReloc.encode_reloc(RelReloc.MAX_DELTA, RelType.RVL_NONE, RelSectionId(0), 0)
-                )
-                delta -= RelReloc.MAX_DELTA
+            while delta > cls.MAX_DELTA:
+                dat.extend(cls.encode_reloc(cls.MAX_DELTA, RelType.RVL_NONE, RelSectionId(0), 0))
+                delta -= cls.MAX_DELTA
 
             dat.extend(rel.to_binary(delta))
 
@@ -210,20 +213,26 @@ class RelReloc:
 class RelImp:
     """Container for an imp table entry"""
 
+    STRUCT: ClassVar[Struct] = Struct(">2I")
+
     module_id: RelModuleId
     offset: int
 
     def to_binary(self) -> bytes:
-        return pack(">2I", int(self.module_id), self.offset)
+        return self.STRUCT.pack(int(self.module_id), self.offset)
 
-    @staticmethod
-    def binary_size(length: int) -> int:
-        return length * 8
+    @classmethod
+    def binary_size(cls, length: int) -> int:
+        return length * cls.STRUCT.size
 
 
 @dataclass(frozen=True)
 class RelHeader:
     """Container for the rel header struct"""
+
+    HEADER_STRUCT: ClassVar[Struct] = Struct(">12I4B3I")
+    ALIGN_STRUCT: ClassVar[Struct] = Struct(">2I")
+    FIX_SIZE_STRUCT: ClassVar[Struct] = Struct(">I")
 
     module_id: RelModuleId  # u32
     next_rel: int  # u32
@@ -257,8 +266,7 @@ class RelHeader:
     def to_binary(self) -> bytes:
         """Gets the binary representaiton of the header"""
 
-        dat = pack(
-            ">12I4B3I",
+        dat = self.HEADER_STRUCT.pack(
             int(self.module_id),
             self.next_rel,
             self.prev_rel,
@@ -280,28 +288,27 @@ class RelHeader:
             self.unresolved,
         )
 
-        if self.version >= RelHeader.ALIGN_MIN_VER:
-            dat += pack(
-                ">2I",
+        if self.version >= self.ALIGN_MIN_VER:
+            dat += self.ALIGN_STRUCT.pack(
                 self.align,
                 self.bss_align,
             )
 
-        if self.version >= RelHeader.FIX_SIZE_MIN_VER:
-            dat += pack(">I", self.fix_size)
+        if self.version >= self.FIX_SIZE_MIN_VER:
+            dat += self.FIX_SIZE_STRUCT.pack(self.fix_size)
 
         return dat
 
-    @staticmethod
-    def binary_size(version: int) -> int:
+    @classmethod
+    def binary_size(cls, version: int) -> int:
         """Calculates the binary size of the struct"""
 
-        size = 0x40
+        size = cls.HEADER_STRUCT.size
 
-        if version >= RelHeader.ALIGN_MIN_VER:
-            size += 8
+        if version >= cls.ALIGN_MIN_VER:
+            size += cls.ALIGN_STRUCT.size
 
-        if version >= RelHeader.FIX_SIZE_MIN_VER:
-            size += 4
+        if version >= cls.FIX_SIZE_MIN_VER:
+            size += cls.FIX_SIZE_STRUCT.size
 
         return size
