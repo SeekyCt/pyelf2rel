@@ -7,7 +7,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import IntEnum, unique
 from struct import Struct
-from typing import ClassVar
+from typing import BinaryIO, ClassVar, Self
 
 
 @dataclass(frozen=True, eq=True, order=True)
@@ -57,6 +57,16 @@ class RelSectionInfo:
 
         mask = 1 if self.executable else 0
         return self.STRUCT.pack(self.offset | mask, self.length)
+
+    @classmethod
+    def from_binary(cls, data: BinaryIO, length: int) -> list[Self]:
+        ret: list[Self] = []
+        for _ in range(length):
+            offset, length = cls.STRUCT.unpack(data.read(cls.STRUCT.size))
+            executable = (offset & 1) != 0
+            ret.append(cls(offset, length, executable))
+
+        return ret
 
     @classmethod
     def binary_size(cls, length: int) -> int:
@@ -298,6 +308,65 @@ class RelHeader:
             dat += self.FIX_SIZE_STRUCT.pack(self.fix_size)
 
         return dat
+
+    @classmethod
+    def from_binary(cls, data: BinaryIO) -> Self:
+        (
+            module_id,
+            next_rel,
+            prev_rel,
+            num_sections,
+            section_info_offset,
+            name_offset,
+            name_size,
+            version,
+            bss_size,
+            rel_offset,
+            imp_offset,
+            imp_size,
+            prolog_section,
+            epilog_section,
+            unresolved_section,
+            bss_section,
+            prolog,
+            epilog,
+            unresolved,
+        ) = cls.HEADER_STRUCT.unpack(data.read(cls.HEADER_STRUCT.size))
+
+        if version >= RelHeader.ALIGN_MIN_VER:
+            (align, bss_align) = cls.ALIGN_STRUCT.unpack(data.read(cls.ALIGN_STRUCT.size))
+        else:
+            (align, bss_align) = (None, None)
+
+        if version >= RelHeader.FIX_SIZE_MIN_VER:
+            (fix_size,) = cls.FIX_SIZE_STRUCT.unpack(data.read(cls.FIX_SIZE_STRUCT.size))
+        else:
+            fix_size = None
+
+        return cls(
+            module_id,
+            next_rel,
+            prev_rel,
+            num_sections,
+            section_info_offset,
+            name_offset,
+            name_size,
+            version,
+            bss_size,
+            rel_offset,
+            imp_offset,
+            imp_size,
+            prolog_section,
+            epilog_section,
+            unresolved_section,
+            bss_section,
+            prolog,
+            epilog,
+            unresolved,
+            align,
+            bss_align,
+            fix_size,
+        )
 
     @classmethod
     def binary_size(cls, version: int) -> int:

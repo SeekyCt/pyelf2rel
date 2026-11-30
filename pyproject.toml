@@ -28,6 +28,8 @@ classifiers = [
 ]
 dependencies = [
     "pyelftools>=0.33",
+    "pyyaml>=6.0.4",
+    "typing-extensions>=4.16.0",
 ]
 
 [project.urls]
@@ -39,6 +41,7 @@ Issues = "https://github.com/SeekyCt/pyelf2rel/issues"
 elf2rel = 'pyelf2rel.elf2rel:entry_ttyd_tools'
 pyelf2rel = 'pyelf2rel.elf2rel:entry'
 makelst = 'pyelf2rel.makelst:entry'
+relutil = 'pyelf2rel.relutil.relutil:entry'
 
 [tool.mypy]
 ignore_missing_imports = true
