@@ -14,7 +14,7 @@ from typing import ClassVar
 class RelModuleId:
     _value: int
 
-    def __int__(self):
+    def __index__(self):
         return self._value
 
     def __str__(self):
@@ -25,7 +25,7 @@ class RelModuleId:
 class RelSectionId:
     _value: int
 
-    def __int__(self):
+    def __index__(self):
         return self._value
 
     def __str__(self):
@@ -184,7 +184,7 @@ class RelReloc:
         # Rel relocs may use negative addends, but dol relocs can also use addends >0x8000_0000
         addend &= 0xFFFF_FFFF
 
-        return cls.STRUCT.pack(relative_offset, t, int(section), addend)
+        return cls.STRUCT.pack(relative_offset, t, section, addend)
 
     @classmethod
     def encode_section(cls, section_id: RelSectionId, relocs: list[RelReloc]) -> bytes:
@@ -219,7 +219,7 @@ class RelImp:
     offset: int
 
     def to_binary(self) -> bytes:
-        return self.STRUCT.pack(int(self.module_id), self.offset)
+        return self.STRUCT.pack(self.module_id, self.offset)
 
     @classmethod
     def binary_size(cls, length: int) -> int:
@@ -267,7 +267,7 @@ class RelHeader:
         """Gets the binary representaiton of the header"""
 
         dat = self.HEADER_STRUCT.pack(
-            int(self.module_id),
+            self.module_id,
             self.next_rel,
             self.prev_rel,
             self.num_sections,
