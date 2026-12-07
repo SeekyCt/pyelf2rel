@@ -104,6 +104,12 @@ class DumpSections(SubCommand):
         # Add OSGlobals
         sections.append((0, 0x8000_0000, 0x3200))
 
+        # Add Broadway hardware registers
+        sections.append((0, 0xCC00_0000, 0x8004))
+
+        # Add Hollywood hardware registers
+        sections.append((0, 0xCD00_0000, 0x8000))
+
         ret: RelModuleDesc = {
             "name": path.name,
             "module_id": 0,
